@@ -1,24 +1,20 @@
 {
   "name": "automedic-pipeline",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "ServX AutoMedic Pipeline — Live deployment error monitoring & auto-remediation",
+  "main": "src/server.js",
+  "type": "commonjs",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
   },
   "keywords": [],
-  "author": "",
+  "author": "ServX",
   "license": "ISC",
-  "type": "commonjs",
   "dependencies": {
-    "@ai-sdk/google": "^4.0.23",
-    "@aws-sdk/client-ec2": "^3.1094.0",
-    "@pinecone-database/pinecone": "^8.1.0",
     "@supabase/supabase-js": "^2.110.8",
-    "ai": "^7.0.37",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
-    "express": "^5.2.1",
-    "zod": "^4.4.3"
+    "express": "^5.2.1"
   }
 }

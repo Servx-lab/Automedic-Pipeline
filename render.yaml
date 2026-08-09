@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: servx-automedic
+    env: node
+    region: oregon
+    plan: free
+    autoDeploy: true
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3001
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: EXPOSURE_SERVICE_URL
+        sync: false
+      - key: FRONTEND_URL
+        value: https://servx.vercel.app
+      - key: POLL_INTERVAL_MS
+        value: 30000
+      - key: MAX_CONCURRENT_POLLS
+        value: 50
