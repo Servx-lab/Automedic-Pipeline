@@ -1,5 +1,10 @@
 # AutoMedic Pipeline
 
+> [!IMPORTANT]
+> **Two-Tier Documentation Strategy:** 
+> - **Tier 1 (Macro):** For overarching system architecture, environment registries, and deep-dive Master Guides, visit the [servx-docs](../servx-docs) repository.
+> - **Tier 2 (Micro):** For granular feature explanations, local API specs, and component-level information, browse the local `docs/` directory.
+
 ServX AutoMedic — Live deployment error monitoring & auto-remediation service.
 
 ## Architecture
