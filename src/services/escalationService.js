@@ -29,7 +29,7 @@ async function escalateToExposure(payload) {
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Service-Token': env.serviceAuthToken },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(15000),
     });
@@ -41,7 +41,8 @@ async function escalateToExposure(payload) {
     }
 
     const data = await res.json();
-    console.log('[Escalation] Exposure service responded:', data);
+    // The response holds code and commit patches from the user's repo, so it is not logged
+    console.log(`[Escalation] Exposure service accepted incident ${payload.incidentId}`);
     return data;
   } catch (err) {
     console.error('[Escalation] Failed to reach Exposure service:', err.message);

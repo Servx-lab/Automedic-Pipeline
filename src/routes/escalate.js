@@ -20,7 +20,8 @@ router.post('/', requireAuth, async (req, res) => {
     }
 
     // Mark incident as escalated
-    await updateIncidentStatus(body.incidentId, 'ESCALATED');
+    const updated = await updateIncidentStatus(body.incidentId, req.user.id, 'ESCALATED');
+    if (!updated) return res.status(404).json({ error: 'Incident not found.' });
 
     // Forward to Exposure service
     const result = await escalateToExposure({

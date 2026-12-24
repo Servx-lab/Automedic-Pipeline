@@ -31,7 +31,8 @@ router.patch('/:id/status', requireAuth, async (req, res) => {
     if (!['ACTIVE', 'RESOLVED', 'ESCALATED'].includes(status)) {
       return res.status(400).json({ error: 'Invalid status.' });
     }
-    await updateIncidentStatus(req.params.id, status);
+    const updated = await updateIncidentStatus(req.params.id, req.user.id, status);
+    if (!updated) return res.status(404).json({ error: 'Incident not found.' });
     res.json({ success: true, id: req.params.id, status });
   } catch (err) {
     console.error('[Incidents] Status update error:', err.message);
