@@ -76,7 +76,7 @@ router.get('/render', requireAuth, async (req, res) => {
     if (serviceId) {
       const [deploys, logs] = await Promise.allSettled([
         fetchRenderDeploys(creds.token, serviceId, 10),
-        fetchRenderLogs(creds.token, serviceId, { type: 'build', severity: 'error', limit: 50 }),
+        fetchRenderLogs(creds.token, serviceId, { limit: 50 }),
       ]);
 
       return res.json({

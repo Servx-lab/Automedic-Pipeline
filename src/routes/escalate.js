@@ -3,40 +3,36 @@
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
 const { escalateToExposure } = require('../services/escalationService');
-const { updateIncidentStatus } = require('../services/incidentService');
+const { getIncident } = require('../services/incidentService');
 
 const router = express.Router();
 
 /**
  * POST /api/escalate
  * Manually escalate an incident to the Exposure Analysis service.
- * Body: { incidentId, provider, projectId, deploymentId, errorLogs, errorSignature, classification }
+ * Body: { incidentId }
  */
 router.post('/', requireAuth, async (req, res) => {
   try {
-    const body = req.body;
-    if (!body.incidentId) {
+    const { incidentId } = req.body || {};
+    if (!incidentId) {
       return res.status(400).json({ error: 'incidentId is required.' });
     }
 
-    // Mark incident as escalated
-    const updated = await updateIncidentStatus(body.incidentId, req.user.id, 'ESCALATED');
-    if (!updated) return res.status(404).json({ error: 'Incident not found.' });
+    const incident = await getIncident(incidentId, req.user.id);
+    if (!incident) return res.status(404).json({ error: 'Incident not found.' });
 
-    // Forward to Exposure service
-    const result = await escalateToExposure({
-      ...body,
+    const exposureResult = await escalateToExposure({
+      incidentId,
       userId: req.user.id,
+      repo: incident.metadata?.repo || null,
+      errorText: incident.error_stack || incident.error_message || '',
     });
 
-    res.json({
-      success: true,
-      incidentId: body.incidentId,
-      exposureResult: result,
-    });
+    res.json({ success: true, incidentId, exposureResult });
   } catch (err) {
     console.error('[Escalate] Error:', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(502).json({ error: err.message });
   }
 });
 

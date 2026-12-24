@@ -1,6 +1,7 @@
 'use strict';
 
 const { getSupabase } = require('../utils/supabase');
+const { decrypt } = require('../utils/crypto');
 
 /**
  * Retrieves decrypted hosting credentials for a user from the hosting_vault table.
@@ -17,59 +18,46 @@ async function getHostingCredentials(userId, provider) {
     .select('*')
     .eq('user_id', userId)
     .eq('provider', dbName)
-    .single();
+    // A user can connect several accounts of one provider: use the newest
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
 
-  if (!data || error) return null;
+  if (error) throw new Error(`Could not read hosting accounts: ${error.message}`);
+  if (!data) return null;
 
-  try {
-    let rawConfig = data.encrypted_config;
-    if (data.iv && data.iv !== '') {
-      const { decrypt } = require('@servx/crypto');
-      rawConfig = decrypt({ iv: data.iv, content: data.encrypted_config });
-    }
-    const parsed = JSON.parse(rawConfig);
-    const token = parsed.token || parsed.apiKey;
-    return token ? { token, edgeConfigId: parsed.edgeConfigId } : null;
-  } catch {
-    return null;
-  }
+  const rawConfig = data.iv
+    ? decrypt({ iv: data.iv, content: data.encrypted_config })
+    : data.encrypted_config;
+  const parsed = JSON.parse(rawConfig);
+  const token = parsed.token || parsed.apiKey;
+  return token ? { token, edgeConfigId: parsed.edgeConfigId } : null;
 }
 
 /**
- * Gets all users who have hosting connections.
- * Returns array of { user_id, provider, token, edgeConfigId? }
+ * Gets every hosting account that can be polled.
+ * @returns {Promise<Array<{id, user_id, provider, token}>>}
  */
-async function getAllConnectedUsers() {
-  const supabase = getSupabase();
-  const { data, error } = await supabase
+async function getAllConnections() {
+  const { data, error } = await getSupabase()
     .from('hosting_vault')
-    .select('user_id, provider, encrypted_config, iv');
+    .select('id, user_id, provider, encrypted_config, iv')
+    .in('provider', ['Vercel', 'Render']);
+  if (error) throw new Error(`Could not read hosting accounts: ${error.message}`);
 
-  if (error || !data) return [];
-
-  const results = [];
-  for (const conn of data) {
+  return data.flatMap((conn) => {
     try {
-      let rawConfig = conn.encrypted_config;
-      if (conn.iv && conn.iv !== '') {
-        const { decrypt } = require('@servx/crypto');
-        rawConfig = decrypt({ iv: conn.iv, content: conn.encrypted_config });
-      }
+      const rawConfig = conn.iv
+        ? decrypt({ iv: conn.iv, content: conn.encrypted_config })
+        : conn.encrypted_config;
       const parsed = JSON.parse(rawConfig);
       const token = parsed.token || parsed.apiKey;
-      if (token) {
-        results.push({
-          user_id: conn.user_id,
-          provider: conn.provider.toLowerCase(),
-          token,
-          edgeConfigId: parsed.edgeConfigId,
-        });
-      }
-    } catch {
-      // skip unparseable
+      return token ? [{ id: conn.id, user_id: conn.user_id, provider: conn.provider.toLowerCase(), token }] : [];
+    } catch (err) {
+      console.error(`[Credentials] Could not read hosting account ${conn.id}:`, err.message);
+      return [];
     }
-  }
-  return results;
+  });
 }
 
-module.exports = { getHostingCredentials, getAllConnectedUsers };
+module.exports = { getHostingCredentials, getAllConnections };

@@ -10,20 +10,23 @@ process.env.SERVICE_AUTH_TOKEN = 'shared-token';
 let incidents;
 const supabase = {
   auth: { getUser: async (token) => ({ data: { user: { id: token, email: `${token}@example.test` } } }) },
-  from: () => ({
-    update(values) {
-      const filters = [];
-      const query = {
-        eq(column, value) { filters.push([column, value]); return query; },
-        async select() {
-          const rows = incidents.filter((row) => filters.every(([column, value]) => row[column] === value));
-          rows.forEach((row) => Object.assign(row, values));
-          return { data: rows, error: null };
-        },
-      };
-      return query;
-    },
-  }),
+  from: () => {
+    const filters = [];
+    let values;
+    const run = () => {
+      const rows = incidents.filter((row) => filters.every(([column, value]) => row[column] === value));
+      if (values) rows.forEach((row) => Object.assign(row, values));
+      return { data: rows, error: null };
+    };
+    const query = {
+      update(next) { values = next; return query; },
+      select: () => query,
+      eq(column, value) { filters.push([column, value]); return query; },
+      maybeSingle: async () => ({ data: run().data[0] || null, error: null }),
+      then: (resolve) => resolve(run()),
+    };
+    return query;
+  },
 };
 require('../src/utils/supabase').getSupabase = () => supabase;
 
@@ -84,17 +87,46 @@ test('the live stream only carries the user\'s own incidents', async () => {
   await Promise.all([alice.cancel(), bob.cancel()]);
 });
 
-test('escalation sends the service token', async () => {
-  let received;
+test('an escalation sends the service token and the GitHub repo', async () => {
+  let token;
+  let body = '';
   const exposure = http.createServer((req, res) => {
-    received = req.headers['x-service-token'];
-    res.setHeader('Content-Type', 'application/json');
-    res.end('{}');
+    token = req.headers['x-service-token'];
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      res.end('{}');
+    });
   }).listen(0);
   await new Promise((resolve) => exposure.once('listening', resolve));
   env.exposureServiceUrl = `http://127.0.0.1:${exposure.address().port}`;
-  await escalateToExposure({ incidentId: 'INC-1' });
-  exposure.closeAllConnections();
-  exposure.close();
-  assert.equal(received, 'shared-token');
+  try {
+    await escalateToExposure({
+      incidentId: 'INC-1',
+      userId: 'alice',
+      repo: { owner: 'acme', repo: 'shop' },
+      errorText: 'TypeError: boom',
+    });
+  } finally {
+    exposure.closeAllConnections();
+    exposure.close();
+  }
+
+  assert.equal(token, 'shared-token');
+  assert.deepEqual(JSON.parse(body), {
+    incidentId: 'INC-1',
+    userId: 'alice',
+    owner: 'acme',
+    repo: 'shop',
+    errorLogs: [{ message: 'TypeError: boom' }],
+  });
+  assert.equal(incidents[0].status, 'ESCALATED');
+});
+
+test('an incident without a GitHub repo stays open and says why', async () => {
+  await assert.rejects(
+    escalateToExposure({ incidentId: 'INC-1', userId: 'alice', repo: null, errorText: 'boom' }),
+    /not connected to a GitHub repository/
+  );
+  assert.equal(incidents[0].status, 'ACTIVE');
 });
