@@ -23,6 +23,8 @@ module.exports = {
 
   exposureServiceUrl: required('EXPOSURE_SERVICE_URL', ''),
 
+  serviceAuthToken: required('SERVICE_AUTH_TOKEN', ''),
+
   pollIntervalMs: Number(required('POLL_INTERVAL_MS', 30000)),
   maxConcurrentPolls: Number(required('MAX_CONCURRENT_POLLS', 50)),
 };

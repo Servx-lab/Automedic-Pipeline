@@ -24,7 +24,8 @@ async function saveIncident(params) {
     .join('\n');
 
   const sig = errorSignature(logsText);
-  const incidentId = `INC-${params.provider.toUpperCase()}-${params.projectId}-${params.deploymentId}-${sig.slice(0, 8)}`;
+  // The user is part of the id: two users can connect the same project, and must not take over each other's row
+  const incidentId = `INC-${params.provider.toUpperCase()}-${params.projectId}-${params.deploymentId}-${sig.slice(0, 8)}-${params.userId}`;
 
   const { data, error } = await supabase
     .from('incidents')
@@ -71,7 +72,7 @@ async function getLatestIncident(userId, deploymentId) {
     .order('timestamp', { ascending: false });
 
   if (deploymentId) {
-    query = query.ilike('id', `%${deploymentId}`);
+    query = query.eq('deployment_id', deploymentId);
   }
 
   const { data, error } = await query.limit(1).single();
@@ -84,19 +85,22 @@ async function getLatestIncident(userId, deploymentId) {
 }
 
 /**
- * Update an incident's status.
+ * Update the status of one of the user's own incidents.
  * @param {string} incidentId
+ * @param {string} userId
  * @param {string} status - 'ACTIVE' | 'RESOLVED' | 'ESCALATED'
+ * @returns {Promise<boolean>} false when the user has no such incident
  */
-async function updateIncidentStatus(incidentId, status) {
+async function updateIncidentStatus(incidentId, userId, status) {
   const supabase = getSupabase();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('incidents')
     .update({ status, updated_at: new Date().toISOString() })
-    .eq('id', incidentId);
-  if (error) {
-    console.error('[IncidentService] Failed to update incident:', error.message);
-  }
+    .eq('id', incidentId)
+    .eq('user_id', userId)
+    .select('id');
+  if (error) throw error;
+  return data.length > 0;
 }
 
 module.exports = { saveIncident, getLatestIncident, updateIncidentStatus };

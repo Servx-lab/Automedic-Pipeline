@@ -16,7 +16,7 @@ const {
 const { classifyError, errorSignature } = require('./errorClassifier');
 const { saveIncident } = require('./incidentService');
 const { escalateToExposure } = require('./escalationService');
-const { broadcast } = require('../routes/stream');
+const { notifyUser } = require('../routes/stream');
 
 const FAILED_STATES = new Set([
   'ERROR', 'CANCELED', 'FAILED', 'DEPLOY_FAILED', 'BUILD_FAILED',
@@ -84,7 +84,7 @@ async function checkVercelDeployments(user) {
         });
 
         // Broadcast via SSE
-        broadcast({
+        notifyUser(user_id, {
           type: 'incident',
           incidentId: incident?.id,
           provider: 'vercel',
@@ -168,7 +168,7 @@ async function checkRenderDeploys(user) {
           fix: classification.fix,
         });
 
-        broadcast({
+        notifyUser(user_id, {
           type: 'incident',
           incidentId: incident?.id,
           provider: 'render',

@@ -9,12 +9,14 @@ const router = express.Router();
 let clients = [];
 
 /**
- * Broadcast an event to all connected SSE clients.
+ * Send an event to one user's connected SSE clients. Incidents never go to anyone else.
+ * @param {string} userId - Owner of the incident
  * @param {object} message
  */
-function broadcast(message) {
+function notifyUser(userId, message) {
   const data = `data: ${JSON.stringify(message)}\n\n`;
   for (const client of clients) {
+    if (client.userId !== userId) continue;
     try {
       client.res.write(data);
     } catch {
@@ -83,4 +85,4 @@ router.get('/automedic/stream', async (req, res) => {
   });
 });
 
-module.exports = { router, broadcast };
+module.exports = { router, notifyUser };
