@@ -7,6 +7,12 @@ const { getIncident } = require('../services/incidentService');
 
 const router = express.Router();
 
+/** "acme/shop" -> { owner: 'acme', repo: 'shop' } */
+function repoOf(name) {
+  const [owner, repo] = typeof name === 'string' ? name.split('/') : [name?.owner, name?.repo];
+  return owner && repo ? { owner, repo } : null;
+}
+
 /**
  * POST /api/escalate
  * Manually escalate an incident to the Exposure Analysis service.
@@ -25,7 +31,8 @@ router.post('/', requireAuth, async (req, res) => {
     const exposureResult = await escalateToExposure({
       incidentId,
       userId: req.user.id,
-      repo: incident.metadata?.repo || null,
+      repo: repoOf(incident.metadata?.repo),
+      sha: incident.metadata?.sha,
       errorText: incident.error_stack || incident.error_message || '',
     });
 

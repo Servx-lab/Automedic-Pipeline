@@ -46,7 +46,7 @@ async function readLines(body, maxMs) {
  * @param {string} token - Vercel bearer token
  * @param {string} projectId - Vercel project ID
  * @param {number} limit - Max deployments to fetch (default 5)
- * @returns {Promise<Array<{id, readyState, url, createdAt, errorMessage, projectId}>>}
+ * @returns {Promise<Array<{id, readyState, url, createdAt, errorMessage, projectId, production, sha}>>}
  */
 async function fetchVercelDeployments(token, projectId, limit = 5) {
   const params = new URLSearchParams({ projectId, limit: String(limit) });
@@ -63,6 +63,8 @@ async function fetchVercelDeployments(token, projectId, limit = 5) {
     createdAt: d.created,
     errorMessage: d.errorMessage || null,
     projectId: d.projectId || projectId,
+    production: d.target === 'production',
+    sha: d.meta?.githubCommitSha || null,
   }));
   return deployments;
 }

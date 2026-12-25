@@ -25,3 +25,9 @@ services:
         value: 30000
       - key: MAX_CONCURRENT_POLLS
         value: 50
+      # Must be the same key as the ServX API: it decrypts the saved hosting accounts
+      - key: ENCRYPTION_KEY
+        sync: false
+      # Must be the same value in Exposure Analysis and the ServX API
+      - key: SERVICE_AUTH_TOKEN
+        sync: false

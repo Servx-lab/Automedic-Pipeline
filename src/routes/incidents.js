@@ -17,7 +17,7 @@ router.get('/latest', requireAuth, async (req, res) => {
     res.json({ incident });
   } catch (err) {
     console.error('[Incidents] Latest fetch error:', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'This did not work. Try again.' });
   }
 });
 
@@ -36,7 +36,7 @@ router.patch('/:id/status', requireAuth, async (req, res) => {
     res.json({ success: true, id: req.params.id, status });
   } catch (err) {
     console.error('[Incidents] Status update error:', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'This did not work. Try again.' });
   }
 });
 

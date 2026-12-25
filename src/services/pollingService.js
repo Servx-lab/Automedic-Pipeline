@@ -14,7 +14,7 @@ const {
   fetchRenderLogs,
 } = require('./renderLogService');
 const { classifyError } = require('./errorClassifier');
-const { getDiagnosed, saveIncident } = require('./incidentService');
+const { getDiagnosed, resolveFixed, saveIncident } = require('./incidentService');
 const { escalateToExposure } = require('./escalationService');
 const { notifyUser } = require('../routes/stream');
 
@@ -58,6 +58,7 @@ async function reportFailure(conn, failure) {
       incidentId: incident.id,
       userId: conn.user_id,
       repo: failure.repo,
+      sha: failure.sha,
       errorText: failure.errorText,
     }).catch((err) => console.error(`[Poll] Incident ${incident.id} was not escalated:`, err.message));
   }
@@ -69,6 +70,12 @@ async function reportNewFailures(conn, failed, describe) {
   for (const dep of failed) {
     if (!diagnosed.has(dep.id)) await reportFailure(conn, await describe(dep));
   }
+}
+
+/** Ends the incidents that the latest working deployment fixed. */
+async function closeFixed(conn, projectId, deployments, works) {
+  const latest = deployments.filter(works).map((dep) => ({ at: dep.finishedAt || dep.createdAt, sha: dep.sha })).sort((a, b) => new Date(b.at) - new Date(a.at))[0];
+  if (latest) await resolveFixed(conn.id, projectId, latest);
 }
 
 /** Logs that cannot be read must not hide the failed deployment itself. */
@@ -97,12 +104,16 @@ async function checkVercel(conn) {
           projectId: project.id,
           projectName: project.name,
           repo: project.repo,
+          sha: dep.sha,
+          production: dep.production,
           deploymentId: dep.id,
           deploymentUrl: dep.url ? `https://${dep.url}` : null,
           failedAt: dep.createdAt,
           errorText: joinMessages([...build, ...runtime].map((l) => l.message).concat(dep.errorMessage)),
         };
       });
+      // A working preview says nothing about the live site
+      await closeFixed(conn, project.id, deployments, (dep) => dep.readyState === 'READY' && dep.production);
     } catch (err) {
       console.error(`[Poll] Vercel check failed for project ${project.id}:`, err.message);
     }
@@ -127,11 +138,13 @@ async function checkRender(conn) {
           projectId: service.id,
           projectName: service.name,
           repo: service.repo,
+          sha: dep.sha,
           deploymentId: dep.id,
           failedAt: dep.finishedAt || dep.createdAt,
           errorText: joinMessages(logs.map((l) => l.message)) || `Render reported ${dep.status}`,
         };
       });
+      await closeFixed(conn, service.id, deploys, (dep) => dep.status === 'live');
     } catch (err) {
       console.error(`[Poll] Render check failed for service ${service.id}:`, err.message);
     }

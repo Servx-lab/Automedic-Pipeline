@@ -43,7 +43,7 @@ function createApp() {
   // Error handler
   app.use((err, _req, res, _next) => {
     console.error('[App] Unhandled error:', err);
-    res.status(500).json({ error: err.message || 'Internal server error' });
+    res.status(500).json({ error: 'Internal server error' });
   });
 
   return app;

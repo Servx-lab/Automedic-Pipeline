@@ -47,7 +47,7 @@ async function fetchRenderServices(token) {
  * @param {string} token
  * @param {string} serviceId
  * @param {number} limit
- * @returns {Promise<Array<{id, status, createdAt, finishedAt, commit}>>}
+ * @returns {Promise<Array<{id, status, createdAt, finishedAt, sha}>>}
  */
 async function fetchRenderDeploys(token, serviceId, limit = 5) {
   const data = await renderGet(token, `/services/${encodeURIComponent(serviceId)}/deploys?limit=${limit}`);
@@ -56,7 +56,7 @@ async function fetchRenderDeploys(token, serviceId, limit = 5) {
     status: deploy.status || 'unknown',
     createdAt: deploy.createdAt,
     finishedAt: deploy.finishedAt || null,
-    commit: deploy.commit ? { id: deploy.commit.id, message: deploy.commit.message } : null,
+    sha: deploy.commit?.id || null,
   }));
 }
 
