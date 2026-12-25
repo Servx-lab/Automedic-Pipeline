@@ -127,6 +127,7 @@ test('a row that ServX has diagnosed itself is left alone', async () => {
 
 for (const [name, kind, tier] of [
   ['tsc', 'type-error', 'T2'], ['vite-package', 'missing-package', 'T1'], ['node-env', 'missing-variable', 'T1'], ['npm-ci', 'lockfile', 'T1'],
+  ['playwright', 'test-failed', 'T2'], ['node-tap', 'test-failed', 'T2'],
   ['trap-warning', 'crash', 'T2'], ['vitest', 'test-failed', 'T2'], ['render-port', 'no-open-port', 'T1'], ['nothing', 'unknown', 'T2'],
 ]) {
   test(`reads the log "${name}"`, () => {
