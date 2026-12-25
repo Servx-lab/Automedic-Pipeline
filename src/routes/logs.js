@@ -55,7 +55,7 @@ router.get('/vercel', requireAuth, async (req, res) => {
     return res.json({ projects });
   } catch (err) {
     console.error('[Logs] Vercel logs error:', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'This did not work. Try again.' });
   }
 });
 
@@ -76,7 +76,7 @@ router.get('/render', requireAuth, async (req, res) => {
     if (serviceId) {
       const [deploys, logs] = await Promise.allSettled([
         fetchRenderDeploys(creds.token, serviceId, 10),
-        fetchRenderLogs(creds.token, serviceId, { type: 'build', severity: 'error', limit: 50 }),
+        fetchRenderLogs(creds.token, serviceId, { limit: 50 }),
       ]);
 
       return res.json({
@@ -90,7 +90,7 @@ router.get('/render', requireAuth, async (req, res) => {
     return res.json({ services });
   } catch (err) {
     console.error('[Logs] Render logs error:', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'This did not work. Try again.' });
   }
 });
 

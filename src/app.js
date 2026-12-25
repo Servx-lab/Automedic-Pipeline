@@ -13,24 +13,8 @@ function createApp() {
   const app = express();
 
   // CORS — allow Main-UI frontend
-  const allowedOrigins = [
-    env.frontendUrl,
-    'http://localhost:5173',
-    'http://localhost:8080',
-  ].filter(Boolean);
-
-  app.use(
-    cors({
-      origin(origin, callback) {
-        if (!origin || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
-          callback(null, true);
-        } else {
-          callback(null, true); // Permissive for now — tighten in production
-        }
-      },
-      credentials: true,
-    })
-  );
+  const allowedOrigins = env.frontendUrl.split(',').map((origin) => origin.trim()).filter(Boolean);
+  app.use(cors({ origin: allowedOrigins, credentials: true }));
 
   app.use(express.json({ limit: '2mb' }));
 
@@ -59,7 +43,7 @@ function createApp() {
   // Error handler
   app.use((err, _req, res, _next) => {
     console.error('[App] Unhandled error:', err);
-    res.status(500).json({ error: err.message || 'Internal server error' });
+    res.status(500).json({ error: 'Internal server error' });
   });
 
   return app;

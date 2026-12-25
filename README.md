@@ -12,10 +12,15 @@ ServX AutoMedic — Live deployment error monitoring & auto-remediation service.
 This is a standalone Express microservice that:
 1. Polls Vercel and Render APIs every 30s for deployment status changes
 2. When a deployment fails, fetches build + runtime logs
-3. Classifies errors using regex (T1 = auto-fixable, T2 = escalate)
-4. Saves incidents to Supabase `incidents` table
+3. Reads the log with rules (`src/services/diagnose.js`) and names the cause, file and line. T1: a setting or package fixes it. T2: it needs a look at the code
+4. Hides passwords and tokens, and saves the incident in the Supabase table `incidents`
 5. Streams real-time alerts to frontend via SSE
-6. Forwards T2 errors to the Exposure Analysis service for codebase investigation
+6. Sends T2 failures, with the commit that failed, to the Exposure Analysis service
+7. Ends an incident when a later deployment works
+
+## Where this runs
+
+The pipeline that ServX users see runs inside the ServX API (`apps/api/src/domains/automedic`), because that server is always awake. This service does the same work for Vercel and Render accounts on its own server, and stores it in the same rows, so both can run at the same time. It is not deployed at the moment: a second always-awake server needs a paid plan at Render.
 
 ## Endpoints
 
@@ -31,7 +36,11 @@ This is a standalone Express microservice that:
 
 ## Environment Variables
 
-See `.env.example` for all required env vars.
+See `.env.example` for all required env vars. `ENCRYPTION_KEY` must be the same as in the ServX API, and `SERVICE_AUTH_TOKEN` the same in all three services.
+
+## Tests
+
+`npm test`. The logs in `test/failures` are of real failures.
 
 ## Deployment (Render)
 

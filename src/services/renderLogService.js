@@ -6,30 +6,40 @@
  */
 
 const RENDER_API = 'https://api.render.com/v1';
+const TIMEOUT_MS = 15000;
 
-/**
- * Fetch all services for a token.
- * @param {string} token - Render API key
- * @returns {Promise<Array<{id, name, type, status}>>}
- */
-async function fetchRenderServices(token) {
-  const res = await fetch(`${RENDER_API}/services`, {
+async function renderGet(token, path) {
+  const res = await fetch(`${RENDER_API}${path}`, {
     headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!res.ok) {
-    throw new Error(`Render services fetch failed (${res.status})`);
+    throw new Error(`Render request failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
   }
-  const data = await res.json();
-  return (data || []).map((s) => {
-    const svc = s.service || s;
-    const suspended = svc.suspended === 'suspended' || s.suspended === 'suspended';
-    return {
-      id: svc.id || s.id,
-      name: svc.name || s.name || 'Unnamed',
-      type: svc.type || s.type || 'unknown',
-      status: suspended ? 'suspended' : 'active',
-    };
-  });
+  return res.json();
+}
+
+/** "https://github.com/acme/shop" -> { owner: 'acme', repo: 'shop' }; null for anything else. */
+function parseGithubRepo(url) {
+  const match = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(url || '');
+  return match ? { owner: match[1], repo: match[2] } : null;
+}
+
+/**
+ * Fetch the services of an account.
+ * @param {string} token - Render API key
+ * @returns {Promise<Array<{id, name, type, status, ownerId, repo: {owner, repo}|null}>>}
+ */
+async function fetchRenderServices(token) {
+  const data = await renderGet(token, '/services?limit=100');
+  return data.map(({ service }) => ({
+    id: service.id,
+    name: service.name || 'Unnamed',
+    type: service.type || 'unknown',
+    status: service.suspended === 'suspended' ? 'suspended' : 'active',
+    ownerId: service.ownerId,
+    repo: parseGithubRepo(service.repo),
+  }));
 }
 
 /**
@@ -37,62 +47,52 @@ async function fetchRenderServices(token) {
  * @param {string} token
  * @param {string} serviceId
  * @param {number} limit
- * @returns {Promise<Array<{id, status, createdAt, finishedAt, commit}>>}
+ * @returns {Promise<Array<{id, status, createdAt, finishedAt, sha}>>}
  */
 async function fetchRenderDeploys(token, serviceId, limit = 5) {
-  const url = `${RENDER_API}/services/${serviceId}/deploys?limit=${limit}`;
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Render deploys fetch failed (${res.status}): ${text}`);
-  }
-  const data = await res.json();
-  return (data || []).map((d) => ({
-    id: d.id,
-    status: d.status || 'unknown',
-    createdAt: d.createdAt,
-    finishedAt: d.finishedAt || null,
-    commit: d.commit
-      ? { id: d.commit.id, message: d.commit.message, author: d.commit.author }
-      : null,
+  const data = await renderGet(token, `/services/${encodeURIComponent(serviceId)}/deploys?limit=${limit}`);
+  return data.map(({ deploy }) => ({
+    id: deploy.id,
+    status: deploy.status || 'unknown',
+    createdAt: deploy.createdAt,
+    finishedAt: deploy.finishedAt || null,
+    sha: deploy.commit?.id || null,
   }));
 }
 
 /**
- * Fetch logs for a service from Render.
+ * Fetch build and app logs for a service.
  * @param {string} token
  * @param {string} serviceId
- * @param {object} opts - { type: 'build'|'app'|'request', severity: 'error'|'warn', limit }
- * @returns {Promise<Array<{severity, message, timestamp, type}>>}
+ * @param {object} [opts]
+ * @param {string} [opts.ownerId] - Workspace of the service. Looked up when missing; Render requires it
+ * @param {string} [opts.startTime]
+ * @param {string} [opts.endTime]
+ * @param {number} [opts.limit]
+ * @returns {Promise<Array<{message, timestamp, type}>>} - Oldest first
  */
 async function fetchRenderLogs(token, serviceId, opts = {}) {
-  const params = new URLSearchParams();
-  params.set('resource', serviceId);
-  if (opts.type) params.set('type', opts.type);
-  if (opts.severity) params.set('severity', opts.severity);
-  params.set('limit', String(opts.limit || 50));
+  const ownerId = opts.ownerId
+    || (await renderGet(token, `/services/${encodeURIComponent(serviceId)}`)).ownerId;
+  const params = new URLSearchParams({ ownerId, resource: serviceId, limit: String(opts.limit || 100) });
+  params.append('type', 'build');
+  params.append('type', 'app');
+  if (opts.startTime) params.set('startTime', opts.startTime);
+  if (opts.endTime) params.set('endTime', opts.endTime);
 
-  const url = `${RENDER_API}/logs?${params.toString()}`;
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Render logs fetch failed (${res.status}): ${text}`);
-  }
-  const data = await res.json();
-  return (data || []).map((l) => ({
-    severity: l.severity || 'info',
-    message: l.message || l.text || '',
-    timestamp: l.timestamp,
-    type: l.type || 'app',
-  }));
+  const data = await renderGet(token, `/logs?${params}`);
+  return (data.logs || [])
+    .map((l) => ({
+      message: (l.message || '').replace(/\x1b\[[0-9;]*m/g, ''),
+      timestamp: l.timestamp,
+      type: l.labels?.find((label) => label.name === 'type')?.value || 'app',
+    }))
+    .sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));
 }
 
 module.exports = {
   fetchRenderServices,
   fetchRenderDeploys,
   fetchRenderLogs,
+  parseGithubRepo,
 };
